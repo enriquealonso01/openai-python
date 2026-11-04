@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import List, Generic, TypeVar
 
 from pydantic import Field, BaseModel
 from inline_snapshot import snapshot
@@ -10,6 +11,12 @@ from openai._compat import PYDANTIC_V1
 from openai.lib._pydantic import to_strict_json_schema
 
 from .schema_types.query import Query
+
+T = TypeVar("T")
+
+
+class Item(BaseModel):
+    name: str
 
 
 def test_most_types() -> None:
@@ -409,3 +416,25 @@ def test_nested_inline_ref_expansion() -> None:
                 "additionalProperties": False,
             }
         )
+
+
+class Page(BaseModel, Generic[T]):
+    items: List[T]
+
+
+def test_generic_model_names_are_sanitized() -> None:
+    from openai.lib._parsing._responses import type_to_text_format_param
+    from openai.lib._parsing._completions import type_to_response_format_param
+
+    tool_name = openai.pydantic_function_tool(Page[Item])["function"]["name"]
+    assert tool_name == "Page_Item"
+
+    completions_name = type_to_response_format_param(Page[Item])["json_schema"]["name"]
+    assert completions_name == "Page_Item"
+
+    responses_name = type_to_text_format_param(Page[Item])["name"]
+    assert responses_name == "Page_Item"
+
+
+def test_plain_model_names_are_unchanged() -> None:
+    assert openai.pydantic_function_tool(Query)["function"]["name"] == "Query"

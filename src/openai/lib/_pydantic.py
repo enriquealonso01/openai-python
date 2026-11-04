@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import inspect
 from typing import Any, TypeVar
 from typing_extensions import TypeGuard
@@ -11,6 +12,19 @@ from .._utils import is_dict as _is_dict, is_list
 from .._compat import PYDANTIC_V1, model_json_schema
 
 _T = TypeVar("_T")
+
+
+def sanitize_tool_name(name: str) -> str:
+    """Turn a class name (possibly a parameterized generic like ``Page[Item]``)
+    into a string that conforms to the documented tool / response format name
+    pattern: ``a-z, A-Z, 0-9, underscores and dashes, max 64 characters``.
+    """
+    sanitized = re.sub(r"[^a-zA-Z0-9_-]", "_", name).strip("_")
+    if not sanitized:
+        sanitized = "model"
+    if not re.match(r"[a-zA-Z]", sanitized[0]):
+        sanitized = f"_{sanitized}"
+    return sanitized[:64]
 
 
 def to_strict_json_schema(model: type[pydantic.BaseModel] | pydantic.TypeAdapter[Any]) -> dict[str, Any]:
