@@ -326,3 +326,97 @@ async def test_async_response_parse_expect_model_union_non_json_content(async_cl
     obj = await response.parse(to=cast(Any, Union[CustomModel, OtherModel]))
     assert isinstance(obj, str)
     assert obj == "foo"
+
+
+class ModelWithId(BaseModel):
+    id: str
+
+
+class OtherModel(BaseModel):
+    foo: str
+
+
+def _post_parser_options(seen: list[str]) -> FinalRequestOptions:
+    def post_parser(obj: Any) -> Any:
+        seen.append(type(obj).__name__)
+        if not isinstance(obj, ModelWithId):
+            raise TypeError(f"post_parser expected ModelWithId, got {type(obj).__name__}")
+        return obj
+
+    return FinalRequestOptions.construct(method="get", url="/foo", post_parser=post_parser)
+
+
+@pytest.mark.parametrize("to", [dict, str, OtherModel])
+def test_response_parse_to_skips_post_parser(client: OpenAI, to: type[Any]) -> None:
+    # https://github.com/openai/openai-python/issues/4338
+    seen: list[str] = []
+    response = APIResponse(
+        raw=httpx2.Response(
+            200, headers={"content-type": "application/json"}, content=json.dumps({"id": "item_123", "foo": "hello!"})
+        ),
+        client=client,
+        stream=False,
+        stream_cls=None,
+        cast_to=ModelWithId,
+        options=_post_parser_options(seen),
+    )
+
+    obj = response.parse(to=to)
+    assert isinstance(obj, to)
+    assert seen == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("to", [dict, str, OtherModel])
+async def test_async_response_parse_to_skips_post_parser(async_client: AsyncOpenAI, to: type[Any]) -> None:
+    seen: list[str] = []
+    response = AsyncAPIResponse(
+        raw=httpx2.Response(
+            200, headers={"content-type": "application/json"}, content=json.dumps({"id": "item_123", "foo": "hello!"})
+        ),
+        client=async_client,
+        stream=False,
+        stream_cls=None,
+        cast_to=ModelWithId,
+        options=_post_parser_options(seen),
+    )
+
+    obj = await response.parse(to=to)
+    assert isinstance(obj, to)
+    assert seen == []
+
+
+def test_response_parse_to_default_model_still_runs_post_parser(client: OpenAI) -> None:
+    seen: list[str] = []
+    response = APIResponse(
+        raw=httpx2.Response(
+            200, headers={"content-type": "application/json"}, content=json.dumps({"id": "item_123", "foo": "hello!"})
+        ),
+        client=client,
+        stream=False,
+        stream_cls=None,
+        cast_to=ModelWithId,
+        options=_post_parser_options(seen),
+    )
+
+    obj = response.parse(to=ModelWithId)
+    assert obj.id == "item_123"
+    assert seen == ["ModelWithId"]
+
+
+def test_response_parse_default_still_runs_post_parser(client: OpenAI) -> None:
+    seen: list[str] = []
+    response = APIResponse(
+        raw=httpx2.Response(
+            200, headers={"content-type": "application/json"}, content=json.dumps({"id": "item_123", "foo": "hello!"})
+        ),
+        client=client,
+        stream=False,
+        stream_cls=None,
+        cast_to=ModelWithId,
+        options=_post_parser_options(seen),
+    )
+
+    obj = response.parse()
+    assert obj.id == "item_123"
+    assert seen == ["ModelWithId"]

@@ -46,6 +46,19 @@ _AsyncAPIResponseT = TypeVar("_AsyncAPIResponseT", bound="AsyncAPIResponse[Any]"
 log: logging.Logger = logging.getLogger(__name__)
 
 
+def _should_run_post_parser(to: type[Any] | None, cast_to: type[Any]) -> bool:
+    """Whether the endpoint's post-parser applies to the value `parse()` is about to build.
+
+    Post-parsers are written against the endpoint's own response model (e.g. they decode
+    base64 embeddings or bind a parsed output type), so they only make sense when the
+    caller asked for that model. Running them over a value cast to something else, such as
+    `dict`, raises on the missing attributes. https://github.com/openai/openai-python/issues/4338
+    """
+    if to is None:
+        return True
+    return to is cast_to or (isinstance(cast_to, type) and isinstance(to, type) and issubclass(to, cast_to))
+
+
 class BaseAPIResponse(Generic[R]):
     _cast_to: type[R]
     _client: BaseClient[Any, Any]
@@ -322,7 +335,7 @@ class APIResponse(BaseAPIResponse[R]):
             self.read()
 
         parsed = self._parse(to=to)
-        if is_given(self._options.post_parser):
+        if is_given(self._options.post_parser) and _should_run_post_parser(to, self._cast_to):
             parsed = self._options.post_parser(parsed)
 
         if isinstance(parsed, BaseModel):
@@ -429,7 +442,7 @@ class AsyncAPIResponse(BaseAPIResponse[R]):
             await self.read()
 
         parsed = self._parse(to=to)
-        if is_given(self._options.post_parser):
+        if is_given(self._options.post_parser) and _should_run_post_parser(to, self._cast_to):
             parsed = self._options.post_parser(parsed)
 
         if isinstance(parsed, BaseModel):

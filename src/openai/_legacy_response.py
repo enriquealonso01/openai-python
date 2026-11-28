@@ -27,6 +27,7 @@ from ._types import NoneType
 from ._utils import is_given, extract_type_arg, is_annotated_type, is_type_alias_type
 from ._httpx2 import http_response_types
 from ._models import BaseModel, is_basemodel, add_request_id
+from ._response import _should_run_post_parser
 from ._constants import RAW_RESPONSE_HEADER
 from ._streaming import Stream, AsyncStream, is_stream_class_type, extract_stream_chunk_type
 from ._exceptions import APIResponseValidationError
@@ -136,7 +137,7 @@ class LegacyAPIResponse(Generic[R]):
             return cached
 
         parsed = self._parse(to=to)
-        if is_given(self._options.post_parser):
+        if is_given(self._options.post_parser) and _should_run_post_parser(to, self._cast_to):
             parsed = self._options.post_parser(parsed)
 
         if isinstance(parsed, BaseModel):
